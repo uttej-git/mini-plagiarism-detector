@@ -1,0 +1,1229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Plagiarism Detection System</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth progress bar animation */
+    .progress-fill {
+      transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    /* Custom subtle scrollbars for tables and text areas */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Highlighted matched shingle token */
+    .diff-hit {
+      background-color: #fef08a;
+      color: #854d0e;
+      padding: 1px 3px;
+      border-radius: 4px;
+      border-bottom: 2px solid #eab308;
+      font-weight: 500;
+    }
+
+    /* Print-friendly styles for PDF report export */
+    @media print {
+      body { background: #ffffff !important; }
+      .no-print { display: none !important; }
+      .print-break-inside-avoid { break-inside: avoid; }
+      .shadow-sm, .shadow-md { box-shadow: none !important; }
+      .tab-panel { display: block !important; margin-bottom: 1.5rem; }
+      header { position: static !important; border-bottom: 2px solid #e2e8f0 !important; }
+      .print-only-heading { display: block !important; }
+    }
+    .print-only-heading { display: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- ==================== TOP HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5 flex-wrap">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 leading-tight">
+              Mini Plagiarism Detection System
+            </h1>
+            <p class="text-xs sm:text-sm text-slate-500 font-medium">
+              Text Similarity Analyzer &bull; KMP &bull; Boyer-Moore &bull; Hashing &bull; LCS
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <button id="clearBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition shadow-sm">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h10" />
+          </svg>
+          Clear / Reset
+        </button>
+
+        <button id="printBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 transition shadow-sm">
+          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+          </svg>
+          Print / Save Report
+        </button>
+
+        <button id="analyzeBtn" type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition shadow-sm">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
+          </svg>
+          Compare Documents
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
+
+    <!-- Status Notification Banner (non-blocking alternative to alert) -->
+    <div id="toastBanner" class="hidden rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-sm text-indigo-800 flex items-center justify-between no-print">
+      <span id="toastText">Ready</span>
+      <button type="button" onclick="document.getElementById('toastBanner').classList.add('hidden')" class="text-indigo-500 hover:text-indigo-700 font-bold text-lg leading-none">&times;</button>
+    </div>
+
+    <!-- ==================== INPUT SECTION ==================== -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 print-break-inside-avoid">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+        <!-- Reference / Source Document -->
+        <div class="flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <label for="sourceText" class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+              Reference / Source Document
+            </label>
+            <div class="flex items-center gap-2">
+              <span id="sourceWordCount" class="font-mono text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">0 words</span>
+              <label class="no-print cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Upload .txt
+                <input id="sourceFileInput" type="file" accept=".txt,text/plain" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <textarea id="sourceText" rows="5" placeholder="Paste or upload source document text..." class="w-full rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white p-3 text-sm text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-y transition"></textarea>
+        </div>
+
+        <!-- Suspect Submission Document -->
+        <div class="flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <label for="suspectText" class="text-sm font-semibold text-slate-800 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+              Suspect Submission Document
+            </label>
+            <div class="flex items-center gap-2">
+              <span id="suspectWordCount" class="font-mono text-xs px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 border border-slate-200">0 words</span>
+              <label class="no-print cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md transition">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+                Upload .txt
+                <input id="suspectFileInput" type="file" accept=".txt,text/plain" class="hidden" />
+              </label>
+            </div>
+          </div>
+          <textarea id="suspectText" rows="5" placeholder="Paste or upload suspect document text..." class="w-full rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white p-3 text-sm text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 resize-y transition"></textarea>
+        </div>
+      </div>
+
+      <!-- Compact Control Bar -->
+      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-4">
+          <div class="flex items-center gap-2">
+            <label for="shingleSize" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Shingle Size (k)</label>
+            <select id="shingleSize" class="font-mono text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="2">2-grams</option>
+              <option value="3" selected>3-grams</option>
+              <option value="4">4-grams</option>
+              <option value="5">5-grams</option>
+            </select>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="tableSize" class="text-xs font-semibold uppercase tracking-wider text-slate-500">Hash Table Size (M)</label>
+            <select id="tableSize" class="font-mono text-sm rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="17">17</option>
+              <option value="31">31</option>
+              <option value="53" selected>53</option>
+              <option value="101">101</option>
+            </select>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>Formula: <strong class="text-slate-700 font-semibold">60% Shingle Overlap</strong> + <strong class="text-slate-700 font-semibold">40% Word LCS</strong></span>
+        </div>
+        <button id="analyzeBtnBottom" type="button" onclick="document.getElementById('analyzeBtn').click()" class="no-print inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 transition shadow-sm">
+          Compare Documents
+        </button>
+      </div>
+    </section>
+
+    <!-- ==================== KPI SUMMARY ROW ==================== -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 print-break-inside-avoid">
+      <!-- KPI 1: Overall Similarity -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Overall Similarity</span>
+          <span id="verdictBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">—</span>
+        </div>
+        <div class="flex items-baseline gap-2 mb-3">
+          <span id="kpiOverall" class="text-3xl font-extrabold text-slate-900 font-mono">0.0%</span>
+        </div>
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="kpiOverallBar" class="progress-fill h-full bg-indigo-600 rounded-full" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- KPI 2: Shingle Overlap -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Shingle Overlap</span>
+        <div class="flex items-baseline gap-2">
+          <span id="kpiShingle" class="text-3xl font-extrabold text-slate-900 font-mono">0.0%</span>
+        </div>
+        <p id="kpiShingleSub" class="text-xs text-slate-500 mt-2 font-mono">0 / 0 suspect k-grams</p>
+      </div>
+
+      <!-- KPI 3: LCS Word Overlap -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">LCS Word Overlap</span>
+        <div class="flex items-baseline gap-2">
+          <span id="kpiLcs" class="text-3xl font-extrabold text-slate-900 font-mono">0.0%</span>
+        </div>
+        <p id="kpiLcsSub" class="text-xs text-slate-500 mt-2 font-mono">0 / 0 suspect words</p>
+      </div>
+
+      <!-- KPI 4: Hash Collisions & Runtime -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Hash Collisions</span>
+        <div class="flex items-baseline gap-2 font-mono">
+          <span class="text-xl font-bold text-slate-900">LP: <span id="kpiLpColl" class="text-indigo-600">0</span></span>
+          <span class="text-slate-300">|</span>
+          <span class="text-xl font-bold text-slate-900">SC: <span id="kpiScColl" class="text-emerald-600">0</span></span>
+        </div>
+        <p id="kpiRuntime" class="text-xs text-slate-500 mt-2 font-mono">Total runtime: 0.00 ms</p>
+      </div>
+    </section>
+
+    <!-- ==================== TABS NAVIGATION ==================== -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="border-b border-slate-200 bg-slate-50/70 px-4 sm:px-5 pt-3 flex overflow-x-auto gap-1 no-print" role="tablist">
+        <button data-tab="diff" class="tab-btn active whitespace-nowrap px-4 py-2.5 text-sm font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-600 bg-white transition">
+          Highlighted Diff
+        </button>
+        <button data-tab="hash" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+          Hash Tables
+        </button>
+        <button data-tab="pattern" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+          KMP &amp; Boyer-Moore
+        </button>
+        <button data-tab="lcs" class="tab-btn whitespace-nowrap px-4 py-2.5 text-sm font-medium rounded-t-lg border-b-2 border-transparent text-slate-600 hover:text-slate-900 transition">
+          LCS Alignment
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-6">
+
+        <!-- ========== TAB 1: HIGHLIGHTED DIFF ========== -->
+        <div id="tab-diff" class="tab-panel space-y-5">
+          <h2 class="print-only-heading text-lg font-bold text-slate-900 border-b pb-2 mb-3">1. Highlighted Diff</h2>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">Source Document (Normalized)</span>
+                <span class="text-xs text-slate-500">Matched k-grams highlighted</span>
+              </div>
+              <div id="diffSourceView" class="p-4 text-sm text-slate-700 leading-7 min-h-[120px] break-words"></div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2 border-b border-slate-200 flex items-center justify-between">
+                <span class="text-xs font-semibold uppercase tracking-wider text-slate-600">Suspect Document (Normalized)</span>
+                <span class="text-xs text-slate-500">Matched k-grams highlighted</span>
+              </div>
+              <div id="diffSuspectView" class="p-4 text-sm text-slate-700 leading-7 min-h-[120px] break-words"></div>
+            </div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-sm font-semibold text-slate-800">Matched Phrases <span id="matchedPhraseCount" class="font-mono text-xs text-slate-500 ml-1">(0)</span></h3>
+              <span class="text-xs text-slate-500 no-print">Click any phrase to inspect in KMP &amp; Boyer-Moore</span>
+            </div>
+            <div id="matchedPhrasesList" class="flex flex-wrap gap-2"></div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 2: HASH TABLES ========== -->
+        <div id="tab-hash" class="tab-panel hidden space-y-5">
+          <h2 class="print-only-heading text-lg font-bold text-slate-900 border-b pb-2 mb-3">2. Hash Tables</h2>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 bg-indigo-50/60 border border-indigo-100 rounded-xl px-4 py-3">
+            <span>Division / Modulo Hashing: <code class="font-mono bg-white px-1.5 py-0.5 rounded border border-indigo-100 text-indigo-700">index = hash(shingle) % M</code></span>
+            <span id="hashLoadFactor" class="font-mono text-xs font-semibold text-indigo-800 bg-white px-2.5 py-1 rounded-md border border-indigo-100">Load Factor (α): 0.00</span>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Linear Probing Table -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-800">Linear Probing</h3>
+                <span id="lpHeaderStats" class="font-mono text-xs px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">0 collisions</span>
+              </div>
+              <div class="max-h-96 overflow-y-auto">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th class="px-3 py-2 w-14">Slot</th>
+                      <th class="px-3 py-2">Hash / Shingle</th>
+                      <th class="px-3 py-2 w-24 text-right">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lpTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Separate Chaining Table -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-800">Separate Chaining</h3>
+                <span id="scHeaderStats" class="font-mono text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700">0 collisions</span>
+              </div>
+              <div class="max-h-96 overflow-y-auto">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-500">
+                    <tr>
+                      <th class="px-3 py-2 w-14">Slot</th>
+                      <th class="px-3 py-2">Chain (Bucket List)</th>
+                      <th class="px-3 py-2 w-20 text-right">Len</th>
+                    </tr>
+                  </thead>
+                  <tbody id="scTableBody" class="divide-y divide-slate-100"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 3: KMP & BOYER-MOORE ========== -->
+        <div id="tab-pattern" class="tab-panel hidden space-y-5">
+          <h2 class="print-only-heading text-lg font-bold text-slate-900 border-b pb-2 mb-3">3. KMP &amp; Boyer-Moore</h2>
+
+          <div class="flex flex-col md:flex-row md:items-end gap-3 bg-slate-50 border border-slate-200 rounded-xl p-4">
+            <div class="flex-1">
+              <label for="patternSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Pick a Matched Phrase</label>
+              <select id="patternSelect" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div class="flex-1">
+              <label for="customPatternInput" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Or Enter Custom Query Phrase</label>
+              <input id="customPatternInput" type="text" placeholder="Type phrase to search in source..." class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <button id="runPatternBtn" type="button" class="px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition shrink-0 no-print">
+              Run Match
+            </button>
+          </div>
+
+          <div id="patternWinnerBanner" class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 font-medium flex flex-wrap items-center justify-between gap-2"></div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- KMP Card -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-800">KMP Algorithm (LPS Array)</h3>
+                <span id="kmpCompBadge" class="font-mono text-xs px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">0 comparisons</span>
+              </div>
+              <div class="p-4 space-y-4">
+                <div class="text-xs text-slate-600 font-mono">
+                  Match Indices: <span id="kmpMatchIndices" class="font-semibold text-slate-900">None</span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-center text-xs font-mono border border-slate-200 rounded-lg">
+                    <tbody id="kmpLpsTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- Boyer-Moore Card -->
+            <div class="rounded-xl border border-slate-200 overflow-hidden">
+              <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-800">Boyer-Moore (Bad Character Table)</h3>
+                <span id="bmCompBadge" class="font-mono text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-800">0 comparisons</span>
+              </div>
+              <div class="p-4 space-y-4">
+                <div class="flex flex-wrap justify-between gap-2 text-xs text-slate-600 font-mono">
+                  <span>Match Indices: <span id="bmMatchIndices" class="font-semibold text-slate-900">None</span></span>
+                  <span>Shifts: <span id="bmShiftCount" class="font-semibold text-slate-900">0</span></span>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-center text-xs font-mono border border-slate-200 rounded-lg">
+                    <tbody id="bmBadCharTable"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ========== TAB 4: LCS ALIGNMENT ========== -->
+        <div id="tab-lcs" class="tab-panel hidden space-y-5">
+          <h2 class="print-only-heading text-lg font-bold text-slate-900 border-b pb-2 mb-3">4. LCS Alignment</h2>
+
+          <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-800">Longest Common Subsequence (Word Tokens)</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Dynamic Programming Time &amp; Space Complexity: <code class="font-mono text-indigo-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">O(m &times; n)</code></p>
+            </div>
+            <span id="lcsDimBadge" class="font-mono text-xs font-semibold px-2.5 py-1 rounded-md bg-white border border-slate-200 text-slate-700">m = 0, n = 0</span>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 p-4">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Reconstructed Common Subsequence</h4>
+            <div id="lcsTokensView" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="rounded-xl border border-slate-200 overflow-hidden">
+            <div class="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex items-center justify-between">
+              <h4 class="text-sm font-semibold text-slate-800">Live DP Matrix</h4>
+              <span id="lcsMatrixNote" class="text-xs text-slate-500">Showing full table</span>
+            </div>
+            <div class="overflow-x-auto p-3">
+              <table id="lcsMatrixTable" class="text-xs font-mono border-collapse mx-auto"></table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-200 bg-white py-4 mt-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>Mini Plagiarism Detection System</span>
+      <span class="font-mono">Pure Client-Side JS &bull; Zero External Backend</span>
+    </div>
+  </footer>
+
+  <!-- ==================== APPLICATION LOGIC ==================== -->
+  <script>
+    /* ------------------------------------------------------------
+     * 1. TEXT NORMALIZATION, SHINGLING & POLYNOMIAL ROLLING HASH
+     * ------------------------------------------------------------ */
+    function normalizeText(text) {
+      return text
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function getWords(text) {
+      const norm = normalizeText(text);
+      return norm ? norm.split(" ") : [];
+    }
+
+    function getWordShingles(words, k) {
+      if (words.length === 0) return [];
+      if (words.length < k) return [words.join(" ")];
+      const shingles = [];
+      for (let i = 0; i <= words.length - k; i++) {
+        shingles.push(words.slice(i, i + k).join(" "));
+      }
+      return shingles;
+    }
+
+    function polynomialHash(str, base = 131, mod = 1000000007) {
+      let h = 0;
+      for (let i = 0; i < str.length; i++) {
+        h = (h * base + str.charCodeAt(i)) % mod;
+      }
+      return h;
+    }
+
+    /* ------------------------------------------------------------
+     * 2. LINEAR PROBING HASH TABLE
+     * ------------------------------------------------------------ */
+    class LinearProbingHashTable {
+      constructor(size) {
+        this.size = size;
+        this.slots = new Array(size).fill(null);
+        this.collisions = 0;
+        this.insertedCount = 0;
+      }
+
+      insert(key, value) {
+        const home = key % this.size;
+        let idx = home;
+        let probes = 0;
+
+        // Track if a different key already occupies the home index
+        if (this.slots[home] !== null && this.slots[home].key !== key) {
+          this.collisions++;
+        }
+
+        while (this.slots[idx] !== null) {
+          if (this.slots[idx].key === key) {
+            return; // duplicate shingle
+          }
+          probes++;
+          idx = (home + probes) % this.size;
+          if (probes >= this.size) {
+            return; // table full
+          }
+        }
+
+        this.slots[idx] = { key, value, home, probes };
+        this.insertedCount++;
+      }
+
+      contains(key) {
+        const home = key % this.size;
+        let idx = home;
+        let probes = 0;
+        while (this.slots[idx] !== null && probes < this.size) {
+          if (this.slots[idx].key === key) return true;
+          probes++;
+          idx = (home + probes) % this.size;
+        }
+        return false;
+      }
+    }
+
+    /* ------------------------------------------------------------
+     * 3. SEPARATE CHAINING HASH TABLE
+     * ------------------------------------------------------------ */
+    class SeparateChainingHashTable {
+      constructor(size) {
+        this.size = size;
+        this.buckets = Array.from({ length: size }, () => []);
+        this.collisions = 0;
+        this.insertedCount = 0;
+      }
+
+      insert(key, value) {
+        const idx = key % this.size;
+        const bucket = this.buckets[idx];
+        if (bucket.some(item => item.key === key)) {
+          return; // duplicate shingle
+        }
+        if (bucket.length > 0) {
+          this.collisions++;
+        }
+        bucket.push({ key, value });
+        this.insertedCount++;
+      }
+
+      contains(key) {
+        const idx = key % this.size;
+        return this.buckets[idx].some(item => item.key === key);
+      }
+    }
+
+    /* ------------------------------------------------------------
+     * 4. KMP PATTERN MATCHING
+     * ------------------------------------------------------------ */
+    function computeLPS(pattern) {
+      const m = pattern.length;
+      const lps = new Array(m).fill(0);
+      let len = 0;
+      let i = 1;
+      while (i < m) {
+        if (pattern[i] === pattern[len]) {
+          len++;
+          lps[i] = len;
+          i++;
+        } else if (len !== 0) {
+          len = lps[len - 1];
+        } else {
+          lps[i] = 0;
+          i++;
+        }
+      }
+      return lps;
+    }
+
+    function kmpSearch(text, pattern) {
+      if (!pattern || !text || pattern.length > text.length) {
+        return { matches: [], lps: computeLPS(pattern || ""), comparisons: 0 };
+      }
+      const lps = computeLPS(pattern);
+      const matches = [];
+      let comparisons = 0;
+      let i = 0;
+      let j = 0;
+
+      while (i < text.length) {
+        comparisons++;
+        if (pattern[j] === text[i]) {
+          i++;
+          j++;
+        }
+        if (j === pattern.length) {
+          matches.push(i - j);
+          j = lps[j - 1];
+        } else if (i < text.length && pattern[j] !== text[i]) {
+          if (j !== 0) {
+            j = lps[j - 1];
+          } else {
+            i++;
+          }
+        }
+      }
+      return { matches, lps, comparisons };
+    }
+
+    /* ------------------------------------------------------------
+     * 5. BOYER-MOORE PATTERN MATCHING — BAD CHARACTER
+     * ------------------------------------------------------------ */
+    function buildBadCharTable(pattern) {
+      const table = {};
+      for (let i = 0; i < pattern.length; i++) {
+        table[pattern[i]] = i;
+      }
+      return table;
+    }
+
+    function boyerMooreSearch(text, pattern) {
+      if (!pattern || !text || pattern.length > text.length) {
+        return { matches: [], badChar: buildBadCharTable(pattern || ""), comparisons: 0, shifts: 0 };
+      }
+      const n = text.length;
+      const m = pattern.length;
+      const badChar = buildBadCharTable(pattern);
+      const matches = [];
+      let comparisons = 0;
+      let shifts = 0;
+      let s = 0;
+
+      while (s <= n - m) {
+        let j = m - 1;
+        while (j >= 0) {
+          comparisons++;
+          if (pattern[j] === text[s + j]) {
+            j--;
+          } else {
+            break;
+          }
+        }
+        if (j < 0) {
+          matches.push(s);
+          const step = s + m < n ? m - (badChar[text[s + m]] ?? -1) : 1;
+          s += Math.max(1, step);
+          shifts++;
+        } else {
+          const shift = Math.max(1, j - (badChar[text[s + j]] ?? -1));
+          s += shift;
+          shifts++;
+        }
+      }
+      return { matches, badChar, comparisons, shifts };
+    }
+
+    /* ------------------------------------------------------------
+     * 6. LONGEST COMMON SUBSEQUENCE ON WORD TOKENS
+     * ------------------------------------------------------------ */
+    function computeLCS(wordsA, wordsB) {
+      const m = wordsA.length;
+      const n = wordsB.length;
+      const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+
+      for (let i = 1; i <= m; i++) {
+        for (let j = 1; j <= n; j++) {
+          if (wordsA[i - 1] === wordsB[j - 1]) {
+            dp[i][j] = dp[i - 1][j - 1] + 1;
+          } else {
+            dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+          }
+        }
+      }
+
+      // Backtrack to reconstruct common word subsequence
+      let i = m, j = n;
+      const seq = [];
+      while (i > 0 && j > 0) {
+        if (wordsA[i - 1] === wordsB[j - 1]) {
+          seq.push(wordsA[i - 1]);
+          i--;
+          j--;
+        } else if (dp[i - 1][j] > dp[i][j - 1]) {
+          i--;
+        } else {
+          j--;
+        }
+      }
+      seq.reverse();
+      return { length: dp[m][n], sequence: seq, dp };
+    }
+
+    /* ------------------------------------------------------------
+     * GLOBAL STATE & UI HELPERS
+     * ------------------------------------------------------------ */
+    let appState = {
+      normSource: "",
+      normSuspect: "",
+      sourceWords: [],
+      suspectWords: [],
+      matchedPhrases: [],
+      k: 3,
+      M: 53,
+      lpTable: null,
+      scTable: null
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(message) {
+      const banner = document.getElementById("toastBanner");
+      const text = document.getElementById("toastText");
+      if (!banner || !text) return;
+      text.textContent = message;
+      banner.classList.remove("hidden");
+    }
+
+    function updateWordCounts() {
+      const srcCount = getWords(document.getElementById("sourceText").value).length;
+      const susCount = getWords(document.getElementById("suspectText").value).length;
+      document.getElementById("sourceWordCount").textContent = `${srcCount} word${srcCount === 1 ? "" : "s"}`;
+      document.getElementById("suspectWordCount").textContent = `${susCount} word${susCount === 1 ? "" : "s"}`;
+    }
+
+    function highlightMatchedWords(words, matchedSet, k) {
+      if (!words || words.length === 0) return "";
+      const hitIndices = new Array(words.length).fill(false);
+
+      if (words.length < k) {
+        if (matchedSet.has(words.join(" "))) {
+          hitIndices.fill(true);
+        }
+      } else {
+        for (let i = 0; i <= words.length - k; i++) {
+          const shingle = words.slice(i, i + k).join(" ");
+          if (matchedSet.has(shingle)) {
+            for (let j = i; j < i + k; j++) {
+              hitIndices[j] = true;
+            }
+          }
+        }
+      }
+
+      return words
+        .map((w, idx) => (hitIndices[idx] ? `<mark class="diff-hit">${escapeHtml(w)}</mark>` : escapeHtml(w)))
+        .join(" ");
+    }
+
+    /* ------------------------------------------------------------
+     * RESET / EMPTY STATE RENDERER
+     * ------------------------------------------------------------ */
+    function resetViewState() {
+      appState = {
+        normSource: "",
+        normSuspect: "",
+        sourceWords: [],
+        suspectWords: [],
+        matchedPhrases: [],
+        k: parseInt(document.getElementById("shingleSize").value, 10),
+        M: parseInt(document.getElementById("tableSize").value, 10),
+        lpTable: null,
+        scTable: null
+      };
+
+      document.getElementById("kpiOverall").textContent = "0.0%";
+      const bar = document.getElementById("kpiOverallBar");
+      bar.style.width = "0%";
+      bar.className = "progress-fill h-full bg-indigo-600 rounded-full";
+      const verdictBadge = document.getElementById("verdictBadge");
+      verdictBadge.textContent = "—";
+      verdictBadge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600";
+
+      document.getElementById("kpiShingle").textContent = "0.0%";
+      document.getElementById("kpiShingleSub").textContent = "0 / 0 suspect k-grams";
+      document.getElementById("kpiLcs").textContent = "0.0%";
+      document.getElementById("kpiLcsSub").textContent = "0 / 0 suspect words";
+      document.getElementById("kpiLpColl").textContent = "0";
+      document.getElementById("kpiScColl").textContent = "0";
+      document.getElementById("kpiRuntime").textContent = "Total runtime: 0.00 ms";
+
+      const emptyMsg = '<span class="text-slate-400 italic">Enter or upload both documents and click Compare Documents to view results.</span>';
+      document.getElementById("diffSourceView").innerHTML = emptyMsg;
+      document.getElementById("diffSuspectView").innerHTML = emptyMsg;
+      document.getElementById("matchedPhraseCount").textContent = "(0)";
+      document.getElementById("matchedPhrasesList").innerHTML = '<span class="text-xs text-slate-400 italic">No analysis run yet.</span>';
+
+      document.getElementById("hashLoadFactor").textContent = "Load Factor (α): 0.00";
+      document.getElementById("lpHeaderStats").textContent = "0 collisions";
+      document.getElementById("scHeaderStats").textContent = "0 collisions";
+      document.getElementById("lpTableBody").innerHTML = '<tr><td colspan="3" class="px-3 py-4 text-center text-slate-400 italic">No hash table data yet.</td></tr>';
+      document.getElementById("scTableBody").innerHTML = '<tr><td colspan="3" class="px-3 py-4 text-center text-slate-400 italic">No hash table data yet.</td></tr>';
+
+      document.getElementById("patternSelect").innerHTML = '<option value="">Run a comparison first...</option>';
+      document.getElementById("customPatternInput").value = "";
+      document.getElementById("kmpCompBadge").textContent = "0 comparisons";
+      document.getElementById("kmpMatchIndices").textContent = "None";
+      document.getElementById("bmCompBadge").textContent = "0 comparisons";
+      document.getElementById("bmMatchIndices").textContent = "None";
+      document.getElementById("bmShiftCount").textContent = "0";
+      document.getElementById("patternWinnerBanner").textContent = "Compare documents to inspect KMP and Boyer-Moore tables.";
+      document.getElementById("kmpLpsTable").innerHTML = '<tr><td class="p-3 text-slate-400 italic">No pattern</td></tr>';
+      document.getElementById("bmBadCharTable").innerHTML = '<tr><td class="p-3 text-slate-400 italic">No pattern</td></tr>';
+
+      document.getElementById("lcsDimBadge").textContent = "m = 0, n = 0";
+      document.getElementById("lcsTokensView").innerHTML = '<span class="text-xs text-slate-400 italic">No common word subsequence yet.</span>';
+      document.getElementById("lcsMatrixNote").textContent = "Awaiting input";
+      document.getElementById("lcsMatrixTable").innerHTML = '<tr><td class="p-3 text-slate-400 italic">Add text to both documents and click Compare Documents to generate the DP matrix.</td></tr>';
+    }
+
+    /* ------------------------------------------------------------
+     * MAIN ANALYSIS & RENDERING PIPELINE
+     * ------------------------------------------------------------ */
+    function runAnalysis() {
+      const rawSource = document.getElementById("sourceText").value;
+      const rawSuspect = document.getElementById("suspectText").value;
+      const k = parseInt(document.getElementById("shingleSize").value, 10);
+      const M = parseInt(document.getElementById("tableSize").value, 10);
+
+      updateWordCounts();
+
+      const sourceWords = getWords(rawSource);
+      const suspectWords = getWords(rawSuspect);
+      if (sourceWords.length === 0 || suspectWords.length === 0) {
+        showToast("Please enter or upload text for both Source and Suspect documents.");
+        return false;
+      }
+
+      const tStart = performance.now();
+
+      const normSource = sourceWords.join(" ");
+      const normSuspect = suspectWords.join(" ");
+
+      const sourceShingles = getWordShingles(sourceWords, k);
+      const suspectShingles = getWordShingles(suspectWords, k);
+
+      // Build Hash Tables (Linear Probing & Separate Chaining)
+      const lpTable = new LinearProbingHashTable(M);
+      const scTable = new SeparateChainingHashTable(M);
+
+      for (const sh of sourceShingles) {
+        const key = polynomialHash(sh);
+        lpTable.insert(key, sh);
+        scTable.insert(key, sh);
+      }
+
+      const matchedShingles = [];
+      const matchedSet = new Set();
+      for (const sh of suspectShingles) {
+        const key = polynomialHash(sh);
+        if (scTable.contains(key)) {
+          matchedShingles.push(sh);
+          matchedSet.add(sh);
+        }
+      }
+
+      const shinglePct = suspectShingles.length > 0
+        ? (matchedShingles.length / suspectShingles.length) * 100
+        : 0;
+
+      // Run LCS on word tokens
+      const lcsResult = computeLCS(sourceWords, suspectWords);
+      const lcsPct = suspectWords.length > 0
+        ? (lcsResult.length / suspectWords.length) * 100
+        : 0;
+
+      // Composite similarity score (60% Shingle Overlap + 40% Word LCS)
+      const overallPct = Math.min(100, 0.6 * shinglePct + 0.4 * lcsPct);
+
+      const runtimeMs = performance.now() - tStart;
+
+      // Save state for interactive Pattern Matching tab
+      appState = {
+        normSource,
+        normSuspect,
+        sourceWords,
+        suspectWords,
+        matchedPhrases: Array.from(matchedSet).sort(),
+        k,
+        M,
+        lpTable,
+        scTable
+      };
+
+      // Update KPI Cards
+      document.getElementById("kpiOverall").textContent = `${overallPct.toFixed(1)}%`;
+      document.getElementById("kpiOverallBar").style.width = `${overallPct.toFixed(1)}%`;
+
+      const verdictBadge = document.getElementById("verdictBadge");
+      const bar = document.getElementById("kpiOverallBar");
+      if (overallPct > 60) {
+        verdictBadge.textContent = "High Plagiarism";
+        verdictBadge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-red-100 text-red-700";
+        bar.className = "progress-fill h-full bg-red-500 rounded-full";
+      } else if (overallPct >= 25) {
+        verdictBadge.textContent = "Moderate Overlap";
+        verdictBadge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800";
+        bar.className = "progress-fill h-full bg-amber-500 rounded-full";
+      } else {
+        verdictBadge.textContent = "Low / Original";
+        verdictBadge.className = "text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700";
+        bar.className = "progress-fill h-full bg-emerald-500 rounded-full";
+      }
+
+      document.getElementById("kpiShingle").textContent = `${shinglePct.toFixed(1)}%`;
+      document.getElementById("kpiShingleSub").textContent = `${matchedShingles.length} / ${suspectShingles.length} suspect ${k}-grams`;
+
+      document.getElementById("kpiLcs").textContent = `${lcsPct.toFixed(1)}%`;
+      document.getElementById("kpiLcsSub").textContent = `${lcsResult.length} / ${suspectWords.length} suspect words`;
+
+      document.getElementById("kpiLpColl").textContent = lpTable.collisions;
+      document.getElementById("kpiScColl").textContent = scTable.collisions;
+      document.getElementById("kpiRuntime").textContent = `Total runtime: ${runtimeMs.toFixed(2)} ms`;
+
+      // Render Tabs
+      renderDiffTab(sourceWords, suspectWords, matchedSet, k);
+      renderHashTab(lpTable, scTable);
+      populatePatternDropdown();
+      renderLcsTab(sourceWords, suspectWords, lcsResult);
+      return true;
+    }
+
+    function renderDiffTab(sourceWords, suspectWords, matchedSet, k) {
+      document.getElementById("diffSourceView").innerHTML = highlightMatchedWords(sourceWords, matchedSet, k);
+      document.getElementById("diffSuspectView").innerHTML = highlightMatchedWords(suspectWords, matchedSet, k);
+
+      const phrases = Array.from(matchedSet).sort();
+      document.getElementById("matchedPhraseCount").textContent = `(${phrases.length})`;
+      const container = document.getElementById("matchedPhrasesList");
+
+      if (phrases.length === 0) {
+        container.innerHTML = `<span class="text-xs text-slate-500 italic">No exact ${k}-gram matches found between the two documents.</span>`;
+        return;
+      }
+
+      container.innerHTML = phrases
+        .map(p => `
+          <button type="button" class="phrase-chip inline-flex items-center gap-1.5 text-xs font-mono bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 px-2.5 py-1 rounded-lg transition" data-phrase="${escapeHtml(p)}">
+            <span>"${escapeHtml(p)}"</span>
+          </button>
+        `)
+        .join("");
+
+      container.querySelectorAll(".phrase-chip").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const phrase = btn.getAttribute("data-phrase");
+          document.getElementById("customPatternInput").value = "";
+          document.getElementById("patternSelect").value = phrase;
+          switchTab("pattern");
+          renderPatternComparison(phrase);
+        });
+      });
+    }
+
+    function renderHashTab(lpTable, scTable) {
+      const loadFactor = lpTable.insertedCount / lpTable.size;
+      document.getElementById("hashLoadFactor").textContent = `Load Factor (α): ${loadFactor.toFixed(2)} (${lpTable.insertedCount}/${lpTable.size})`;
+      document.getElementById("lpHeaderStats").textContent = `${lpTable.collisions} collision${lpTable.collisions === 1 ? "" : "s"}`;
+      document.getElementById("scHeaderStats").textContent = `${scTable.collisions} collision${scTable.collisions === 1 ? "" : "s"}`;
+
+      // Linear Probing Table
+      const lpBody = document.getElementById("lpTableBody");
+      lpBody.innerHTML = lpTable.slots
+        .map((slot, idx) => {
+          if (!slot) {
+            return `<tr class="text-slate-400"><td class="px-3 py-1.5 font-semibold">${idx}</td><td class="px-3 py-1.5 italic">empty</td><td class="px-3 py-1.5 text-right">—</td></tr>`;
+          }
+          const collided = slot.probes > 0;
+          return `
+            <tr class="${collided ? "bg-amber-50/70" : "bg-white"}">
+              <td class="px-3 py-1.5 font-semibold text-slate-700">${idx}</td>
+              <td class="px-3 py-1.5 text-slate-800 truncate max-w-[180px]" title="${escapeHtml(slot.value)}">
+                <span class="text-indigo-600 font-semibold">${slot.key}</span>
+                <span class="text-slate-400 mx-1">·</span>${escapeHtml(slot.value)}
+              </td>
+              <td class="px-3 py-1.5 text-right">
+                ${collided
+                  ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">+${slot.probes} probe</span>`
+                  : `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700">direct</span>`}
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      // Separate Chaining Table
+      const scBody = document.getElementById("scTableBody");
+      scBody.innerHTML = scTable.buckets
+        .map((bucket, idx) => {
+          if (bucket.length === 0) {
+            return `<tr class="text-slate-400"><td class="px-3 py-1.5 font-semibold">${idx}</td><td class="px-3 py-1.5 italic">NULL</td><td class="px-3 py-1.5 text-right">0</td></tr>`;
+          }
+          const hasCollision = bucket.length > 1;
+          const chainHtml = bucket
+            .map(item => `<span class="inline-block bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-slate-700" title="${escapeHtml(item.value)}"><span class="text-emerald-700 font-semibold">${item.key}</span>: ${escapeHtml(item.value.length > 18 ? item.value.slice(0, 18) + "…" : item.value)}</span>`)
+            .join(` <span class="text-slate-400">&rarr;</span> `);
+          return `
+            <tr class="${hasCollision ? "bg-amber-50/70" : "bg-white"}">
+              <td class="px-3 py-1.5 font-semibold text-slate-700">${idx}</td>
+              <td class="px-3 py-1.5">${chainHtml}</td>
+              <td class="px-3 py-1.5 text-right">
+                <span class="px-1.5 py-0.5 rounded ${hasCollision ? "bg-amber-100 text-amber-800 font-semibold" : "bg-slate-100 text-slate-600"}">${bucket.length}</span>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function populatePatternDropdown() {
+      const sel = document.getElementById("patternSelect");
+      const phrases = appState.matchedPhrases;
+
+      if (phrases.length > 0) {
+        sel.innerHTML = phrases
+          .map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
+          .join("");
+        renderPatternComparison(phrases[0]);
+      } else {
+        const fallback = appState.sourceWords.slice(0, Math.min(3, appState.sourceWords.length)).join(" ");
+        sel.innerHTML = fallback
+          ? `<option value="${escapeHtml(fallback)}">${escapeHtml(fallback)} (source sample)</option>`
+          : `<option value="">No phrases available</option>`;
+        renderPatternComparison(fallback);
+      }
+    }
+
+    function renderPatternComparison(rawPattern) {
+      const pattern = normalizeText(rawPattern || "");
+      const text = appState.normSource;
+
+      const kmp = kmpSearch(text, pattern);
+      const bm = boyerMooreSearch(text, pattern);
+
+      document.getElementById("kmpCompBadge").textContent = `${kmp.comparisons} comparisons`;
+      document.getElementById("kmpMatchIndices").textContent = kmp.matches.length ? `[${kmp.matches.join(", ")}]` : "None";
+
+      document.getElementById("bmCompBadge").textContent = `${bm.comparisons} comparisons`;
+      document.getElementById("bmMatchIndices").textContent = bm.matches.length ? `[${bm.matches.join(", ")}]` : "None";
+      document.getElementById("bmShiftCount").textContent = bm.shifts;
+
+      const winnerBanner = document.getElementById("patternWinnerBanner");
+      if (!pattern) {
+        winnerBanner.textContent = "Enter or select a phrase to compare KMP and Boyer-Moore.";
+      } else if (bm.comparisons < kmp.comparisons) {
+        winnerBanner.innerHTML = `<span>Query: <code class="font-mono font-bold">"${escapeHtml(pattern)}"</code></span><span>Winner: <strong>Boyer-Moore</strong> used <strong>${kmp.comparisons - bm.comparisons}</strong> fewer comparisons than KMP.</span>`;
+      } else if (kmp.comparisons < bm.comparisons) {
+        winnerBanner.innerHTML = `<span>Query: <code class="font-mono font-bold">"${escapeHtml(pattern)}"</code></span><span>Winner: <strong>KMP</strong> used <strong>${bm.comparisons - kmp.comparisons}</strong> fewer comparisons than Boyer-Moore.</span>`;
+      } else {
+        winnerBanner.innerHTML = `<span>Query: <code class="font-mono font-bold">"${escapeHtml(pattern)}"</code></span><span>Both algorithms tied at <strong>${kmp.comparisons}</strong> comparisons.</span>`;
+      }
+
+      // Render KMP LPS Table
+      const lpsEl = document.getElementById("kmpLpsTable");
+      if (!pattern) {
+        lpsEl.innerHTML = `<tr><td class="p-3 text-slate-400 italic">No pattern</td></tr>`;
+      } else {
+        const idxRow = pattern.split("").map((_, i) => `<td class="border border-slate-200 px-2 py-1 bg-slate-50 text-slate-500">${i}</td>`).join("");
+        const charRow = pattern.split("").map(c => `<td class="border border-slate-200 px-2 py-1 font-semibold text-slate-800">${c === " " ? "␣" : escapeHtml(c)}</td>`).join("");
+        const lpsRow = kmp.lps.map(v => `<td class="border border-slate-200 px-2 py-1 font-bold text-indigo-600">${v}</td>`).join("");
+        lpsEl.innerHTML = `
+          <tr><td class="border border-slate-200 px-2 py-1 bg-slate-100 font-semibold text-slate-600">Idx</td>${idxRow}</tr>
+          <tr><td class="border border-slate-200 px-2 py-1 bg-slate-100 font-semibold text-slate-600">Char</td>${charRow}</tr>
+          <tr><td class="border border-slate-200 px-2 py-1 bg-slate-100 font-semibold text-slate-600">LPS</td>${lpsRow}</tr>
+        `;
+      }
+
+      // Render Boyer-Moore Bad Character Table
+      const bmEl = document.getElementById("bmBadCharTable");
+      const entries = Object.entries(bm.badChar);
+      if (entries.length === 0) {
+        bmEl.innerHTML = `<tr><td class="p-3 text-slate-400 italic">No pattern</td></tr>`;
+      } else {
+        const chRow = entries.map(([c]) => `<td class="border border-slate-200 px-2.5 py-1 bg-slate-50 font-semibold text-slate-800">${c === " " ? "␣" : escapeHtml(c)}</td>`).join("");
+        const posRow = entries.map(([, idx]) => `<td class="border border-slate-200 px-2.5 py-1 font-bold text-amber-700">${idx}</td>`).join("");
+        bmEl.innerHTML = `
+          <tr><td class="border border-slate-200 px-2.5 py-1 bg-slate-100 font-semibold text-slate-600">Char</td>${chRow}</tr>
+          <tr><td class="border border-slate-200 px-2.5 py-1 bg-slate-100 font-semibold text-slate-600">Last Index</td>${posRow}</tr>
+        `;
+      }
+    }
+
+    function renderLcsTab(wordsA, wordsB, lcsResult) {
+      document.getElementById("lcsDimBadge").textContent = `m = ${wordsA.length}, n = ${wordsB.length}`;
+
+      const tokensView = document.getElementById("lcsTokensView");
+      if (lcsResult.sequence.length === 0) {
+        tokensView.innerHTML = `<span class="text-xs text-slate-500 italic">No common word subsequence found.</span>`;
+      } else {
+        tokensView.innerHTML = lcsResult.sequence
+          .map((tok, i) => `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-mono bg-indigo-50 text-indigo-700 border border-indigo-200"><span class="text-indigo-300 text-[10px]">${i + 1}</span>${escapeHtml(tok)}</span>`)
+          .join("");
+      }
+
+      const maxDim = 12;
+      const rows = Math.min(wordsA.length, maxDim);
+      const cols = Math.min(wordsB.length, maxDim);
+      document.getElementById("lcsMatrixNote").textContent =
+        (wordsA.length > maxDim || wordsB.length > maxDim)
+          ? `Showing top-left ${rows}×${cols} slice (full matrix is ${wordsA.length}×${wordsB.length})`
+          : `Showing full ${rows}×${cols} DP matrix`;
+
+      const table = document.getElementById("lcsMatrixTable");
+      if (rows === 0 || cols === 0) {
+        table.innerHTML = `<tr><td class="p-3 text-slate-400 italic">Add text to both documents to generate the DP matrix.</td></tr>`;
+        return;
+      }
+
+      let html = `<thead><tr><th class="border border-slate-200 bg-slate-100 px-2 py-1 text-slate-500"></th><th class="border border-slate-200 bg-slate-100 px-2 py-1 text-slate-500">ε</th>`;
+      for (let j = 0; j < cols; j++) {
+        const w = wordsB[j].length > 6 ? wordsB[j].slice(0, 6) + "…" : wordsB[j];
+        html += `<th class="border border-slate-200 bg-slate-100 px-2 py-1 text-amber-800">${escapeHtml(w)}</th>`;
+      }
+      html += `</tr></thead><tbody>`;
+
+      for (let i = 0; i <= rows; i++) {
+        const label = i === 0 ? "ε" : (wordsA[i - 1].length > 6 ? wordsA[i - 1].slice(0, 6) + "…" : wordsA[i - 1]);
+        html += `<tr><th class="border border-slate-200 bg-slate-100 px-2 py-1 text-indigo-800 text-left">${escapeHtml(label)}</th>`;
+        for (let j = 0; j <= cols; j++) {
+          const val = lcsResult.dp[i][j];
+          const isMatch = i > 0 && j > 0 && wordsA[i - 1] === wordsB[j - 1];
+          html += `<td class="border border-slate-200 px-2 py-1 text-center ${isMatch ? "bg-indigo-100 text-indigo-900 font-bold" : (val > 0 ? "bg-slate-50 text-slate-800" : "text-slate-400")}">${val}</td>`;
+        }
+        html += `</tr>`;
+      }
+      html += `</tbody>`;
+      table.innerHTML = html;
+    }
+
+    /* ------------------------------------------------------------
+     * TAB SWITCHING & EVENT LISTENERS
+     * ------------------------------------------------------------ */
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.getAttribute("data-tab") === tabId;
+        btn.classList.toggle("active", active);
+        btn.classList.toggle("border-indigo-600", active);
+        btn.classList.toggle("text-indigo-600", active);
+        btn.classList.toggle("bg-white", active);
+        btn.classList.toggle("font-semibold", active);
+        btn.classList.toggle("border-transparent", !active);
+        btn.classList.toggle("text-slate-600", !active);
+      });
+
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.classList.toggle("hidden", panel.id !== `tab-${tabId}`);
+      });
+    }
+
+    function wireFileUpload(inputId, targetTextareaId, label) {
+      document.getElementById(inputId).addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById(targetTextareaId).value = String(reader.result || "");
+          updateWordCounts();
+          showToast(`Loaded "${file.name}" into ${label}.`);
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+      });
+    }
+
+    // Initialize event listeners on DOM ready
+    window.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
+      document.getElementById("sourceText").addEventListener("input", updateWordCounts);
+      document.getElementById("suspectText").addEventListener("input", updateWordCounts);
+
+      document.getElementById("analyzeBtn").addEventListener("click", () => {
+        if (runAnalysis()) {
+          showToast("Analysis complete — all tables & metrics updated.");
+        }
+      });
+
+      document.getElementById("clearBtn").addEventListener("click", () => {
+        document.getElementById("sourceText").value = "";
+        document.getElementById("suspectText").value = "";
+        updateWordCounts();
+        resetViewState();
+        showToast("Cleared all inputs and results.");
+      });
+
+      document.getElementById("shingleSize").addEventListener("change", () => {
+        if (appState.sourceWords.length > 0 && appState.suspectWords.length > 0) {
+          runAnalysis();
+        }
+      });
+
+      document.getElementById("tableSize").addEventListener("change", () => {
+        if (appState.sourceWords.length > 0 && appState.suspectWords.length > 0) {
+          runAnalysis();
+        }
+      });
+
+      document.getElementById("printBtn").addEventListener("click", () => window.print());
+
+      document.getElementById("patternSelect").addEventListener("change", (e) => {
+        document.getElementById("customPatternInput").value = "";
+        renderPatternComparison(e.target.value);
+      });
+
+      document.getElementById("runPatternBtn").addEventListener("click", () => {
+        const custom = document.getElementById("customPatternInput").value.trim();
+        const selected = document.getElementById("patternSelect").value;
+        renderPatternComparison(custom || selected);
+      });
+
+      wireFileUpload("sourceFileInput", "sourceText", "Source Document");
+      wireFileUpload("suspectFileInput", "suspectText", "Suspect Document");
+
+      // Start with a completely clean, empty state
+      updateWordCounts();
+      resetViewState();
+    });
+  </script>
+</body>
+</html>
